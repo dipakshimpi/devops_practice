@@ -4,6 +4,10 @@ on:
   push:
     branches:
       - main
+    paths:
+      - 'go-app/**'
+      - 'node-app/**'
+      - '.github/workflows/ci.yaml'
 
 permissions:
   id-token: write
