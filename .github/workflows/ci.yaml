@@ -28,3 +28,27 @@ jobs:
 
       - name: Login to Amazon ECR
         uses: aws-actions/amazon-ecr-login@v2
+      
+      - name: Build Go Docker image
+        run: docker build -t go-app:${{ github.sha }} ./go-app
+
+      - name: Build Node Docker image
+        run: docker build -t node-app:${{ github.sha }} ./node-app
+      
+      - name: Tag to Image
+        run: | 
+            docker tag go-app:${{ github.sha }} \
+            736467843279.dkr.ecr.ap-southeast-2.amazonaws.com/go-app:${{ github.sha }}
+      
+      - name: Tag to Node image
+        run: |
+           docker tag node-app:${{ github.sha }} \
+            736467843279.dkr.ecr.ap-southeast-2.amazonaws.com/node-app:${{ github.sha }}
+      - name: Push Go image to ECR
+        run: |
+           docker push 736467843279.dkr.ecr.ap-southeast-2.amazonaws.com/go-app:${{ github.sha }}
+
+      - name: push Node image to ECR
+        run: |
+           docker push 736467843279.dkr.ecr.ap-southeast-2.amazonaws.com/node-app:${{ github.sha }}
+
