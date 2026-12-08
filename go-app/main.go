@@ -6,7 +6,7 @@ import (
 )
 
 func homeHandler(w http.ResponseWriter, r *http.Request) {
-    fmt.Fprintln(w, "Hello! Go application is running inside Docker and Kubernetes.")
+    fmt.Fprintln(w, "Hello! Go Application V2 - Successfully built using GitHub Actions CI Pipeline.")
 }
 
 func main() {
