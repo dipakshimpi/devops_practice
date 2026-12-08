@@ -1,0 +1,25 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: ecr-renewal-role
+  namespace: default
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["ecr-registry-secret"]
+    verbs: ["get", "patch", "update"]
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ecr-renewal-binding
+  namespace: default
+subjects:
+  - kind: ServiceAccount
+    name: ecr-renewal
+    namespace: default
+roleRef:
+  kind: Role
+  name: ecr-renewal-role
+  apiGroup: rbac.authorization.k8s.io

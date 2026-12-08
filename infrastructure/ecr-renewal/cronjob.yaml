@@ -1,0 +1,63 @@
+
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: ecr-renewal
+  namespace: default
+spec:
+  schedule: "0 */6 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 300
+      template:
+        spec:
+          serviceAccountName: ecr-renewal
+          restartPolicy: Never
+          containers:
+            - name: renewal
+              image: public.ecr.aws/aws-cli/aws-cli:2.27.0
+              command:
+                - /bin/bash
+                - -c
+                - |
+                  set -euo pipefail
+
+                  PASSWORD=$(aws ecr get-login-password \
+                    --region ap-southeast-2)
+
+                  AUTH=$(printf 'AWS:%s' "$PASSWORD" | base64 -w0)
+
+                  CONFIG=$(printf '{"auths":{"%s":{"auth":"%s"}}}' \
+                    "$ECR_REGISTRY" "$AUTH" | base64 -w0)
+
+                  TOKEN=$(cat /var/run/secrets/kubernetes.io/serviceaccount/token)
+
+                  printf '{"data":{".dockerconfigjson":"%s"}}' "$CONFIG" > /tmp/patch.json
+
+                  curl --fail --silent --show-error \
+                    --cacert /var/run/secrets/kubernetes.io/serviceaccount/ca.crt \
+                    -H "Authorization: Bearer $TOKEN" \
+                    -H "Content-Type: application/merge-patch+json" \
+                    -X PATCH \
+                    --data-binary @/tmp/patch.json \
+                    -o /dev/null \
+                    https://kubernetes.default.svc/api/v1/namespaces/default/secrets/ecr-registry-secret
+
+                  rm -f /tmp/patch.json
+                  echo "ECR authentication renewed successfully."
+              env:
+                - name: ECR_REGISTRY
+                  value: "736467843279.dkr.ecr.ap-southeast-2.amazonaws.com"
+                - name: AWS_DEFAULT_REGION
+                  value: ap-southeast-2
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  cpu: 250m
+                  memory: 256Mi
