@@ -1,4 +1,5 @@
-name: CI PIPELINE
+
+name: CI/CD PIPELINE
 
 on:
   push:
@@ -11,48 +12,92 @@ on:
 
 permissions:
   id-token: write
-  contents: read
+  contents: write
+
+concurrency:
+  group: production-deployment
+  cancel-in-progress: true
+
+env:
+  AWS_REGION: ap-southeast-2
+  ECR_REGISTRY: 736467843279.dkr.ecr.ap-southeast-2.amazonaws.com
 
 jobs:
-  aws-authentication:
+  build-and-deploy:
     runs-on: ubuntu-latest
 
     steps:
+      # Step 1: Checkout source code
       - name: Checkout source code
         uses: actions/checkout@v4
 
+      # Step 2: Authenticate with AWS
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: arn:aws:iam::736467843279:role/github-actions-ecr-role
-          aws-region: ap-southeast-2
+          aws-region: ${{ env.AWS_REGION }}
 
+      # Step 3: Verify AWS authentication
       - name: Verify AWS identity
         run: aws sts get-caller-identity
 
+      # Step 4: Login to ECR
       - name: Login to Amazon ECR
         uses: aws-actions/amazon-ecr-login@v2
-      
+
+      # Step 5: Build Docker images
       - name: Build Go Docker image
         run: docker build -t go-app:${{ github.sha }} ./go-app
 
       - name: Build Node Docker image
         run: docker build -t node-app:${{ github.sha }} ./node-app
-      
-      - name: Tag to Image
-        run: | 
-            docker tag go-app:${{ github.sha }} \
-            736467843279.dkr.ecr.ap-southeast-2.amazonaws.com/go-app:${{ github.sha }}
-      
-      - name: Tag to Node image
+
+      # Step 6: Tag Docker images
+      - name: Tag Go image
         run: |
-           docker tag node-app:${{ github.sha }} \
-            736467843279.dkr.ecr.ap-southeast-2.amazonaws.com/node-app:${{ github.sha }}
+          docker tag go-app:${{ github.sha }} \
+            $ECR_REGISTRY/go-app:${{ github.sha }}
+
+      - name: Tag Node image
+        run: |
+          docker tag node-app:${{ github.sha }} \
+            $ECR_REGISTRY/node-app:${{ github.sha }}
+
+      # Step 7: Push images to ECR
       - name: Push Go image to ECR
         run: |
-           docker push 736467843279.dkr.ecr.ap-southeast-2.amazonaws.com/go-app:${{ github.sha }}
+          docker push $ECR_REGISTRY/go-app:${{ github.sha }}
 
-      - name: push Node image to ECR
+      - name: Push Node image to ECR
         run: |
-           docker push 736467843279.dkr.ecr.ap-southeast-2.amazonaws.com/node-app:${{ github.sha }}
+          docker push $ECR_REGISTRY/node-app:${{ github.sha }}
 
+      # Step 8: Verify yq
+      - name: Verify yq
+        run: yq --version
+
+      # Step 9: Update Helm image tags
+      - name: Update Go Helm image tag
+        run: |
+          yq -i '.image.tag = strenv(GITHUB_SHA)' helm/go-app/values.yaml
+
+      - name: Update Node Helm image tag
+        run: |
+          yq -i '.image.tag = strenv(GITHUB_SHA)' helm/node-app/values.yaml
+
+      # Step 10: Commit and push Helm changes
+      - name: Commit and push Helm updates
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add helm/go-app/values.yaml
+          git add helm/node-app/values.yaml
+
+          if git diff --cached --quiet; then
+            echo "No Helm changes to commit"
+          else
+            git commit -m "chore: update image tags to $GITHUB_SHA"
+            git push origin HEAD:main
+          fi
