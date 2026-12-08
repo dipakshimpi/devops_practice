@@ -1,0 +1,20 @@
+# Dependencies
+node_modules/
+
+# Build artifacts
+*.exe
+*.log
+go-app/myapp
+
+# Environment variables
+.env
+.env.*
+
+# AWS credentials and private keys
+.aws/
+*.pem
+*.key
+
+# Kubernetes credentials
+kubeconfig
+kubeconfig.yaml
